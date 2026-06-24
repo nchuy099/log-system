@@ -1,0 +1,111 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: log-ingestion-postgres
+    environment:
+      POSTGRES_DB: log_ingestion
+      POSTGRES_USER: log_ingestion
+      POSTGRES_PASSWORD: log_ingestion
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./db/postgres/init/01-init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U log_ingestion -d log_ingestion"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  ingest1:
+    build:
+      context: .
+      dockerfile: log-ingest-service/Dockerfile
+    container_name: log-ingestion-ingest1
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--spring.profiles.active=docker,instance1"]
+    volumes:
+      - ingest1-runtime:/app/runtime
+
+  ingest2:
+    build:
+      context: .
+      dockerfile: log-ingest-service/Dockerfile
+    container_name: log-ingestion-ingest2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--spring.profiles.active=docker,instance2"]
+    volumes:
+      - ingest2-runtime:/app/runtime
+
+  ingest3:
+    build:
+      context: .
+      dockerfile: log-ingest-service/Dockerfile
+    container_name: log-ingestion-ingest3
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["--spring.profiles.active=docker,instance3"]
+    volumes:
+      - ingest3-runtime:/app/runtime
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: log-ingestion-nginx
+    depends_on:
+      - ingest1
+      - ingest2
+      - ingest3
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infra/nginx/nginx.docker.conf:/etc/nginx/nginx.conf:ro
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    container_name: log-ingestion-cadvisor
+    ports:
+      - "8088:8080"
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+
+  prometheus:
+    image: prom/prometheus:v2.53.1
+    container_name: log-ingestion-prometheus
+    depends_on:
+      - cadvisor
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.1.0
+    container_name: log-ingestion-grafana
+    depends_on:
+      - prometheus
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./monitoring/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+volumes:
+  postgres-data:
+  ingest1-runtime:
+  ingest2-runtime:
+  ingest3-runtime:

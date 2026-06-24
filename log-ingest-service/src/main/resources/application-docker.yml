@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/log_ingestion
+    username: log_ingestion
+    password: log_ingestion

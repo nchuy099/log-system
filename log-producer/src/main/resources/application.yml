@@ -1,0 +1,5 @@
+producer:
+  target-url: http://34.21.244.47:8080/logs
+  tps: 1000
+  duration-seconds: 300
+  threads: 4

@@ -1,0 +1,149 @@
+package com.example.logproducer;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
+
+public final class Main {
+    private Main() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        try {
+            if (Config.isHelp(args)) {
+                System.out.print(Config.usage());
+                return;
+            }
+
+            if (args.length > 0) {
+                throw new IllegalArgumentException("producer does not accept CLI arguments");
+            }
+
+            Config config = Config.load();
+            run(config);
+        } catch (IllegalArgumentException | IOException exception) {
+            System.err.println("invalid config: " + exception.getMessage());
+            System.err.println();
+            System.err.print(Config.usage());
+            System.exit(1);
+        }
+    }
+
+    private static void run(Config config) throws InterruptedException {
+        HttpClient client = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .version(HttpClient.Version.HTTP_1_1)
+            .build();
+        Metrics metrics = new Metrics();
+
+        ScheduledExecutorService statsExecutor = Executors.newSingleThreadScheduledExecutor();
+        long sampleSeconds = Metrics.TPS_SAMPLE_INTERVAL.toSeconds();
+        statsExecutor.scheduleAtFixedRate(
+            () -> {
+                metrics.updateTps();
+                System.out.println(metrics.snapshot());
+            },
+            sampleSeconds,
+            sampleSeconds,
+            TimeUnit.SECONDS
+        );
+
+        long startNanos = System.nanoTime();
+        long deadlineNanos = startNanos + Duration.ofSeconds(config.durationSeconds()).toNanos();
+        CountDownLatch latch = new CountDownLatch(config.threads());
+        int baseTps = config.tps() / config.threads();
+        int remainder = config.tps() % config.threads();
+
+        for (int workerId = 0; workerId < config.threads(); workerId++) {
+            int workerTps = baseTps + (workerId < remainder ? 1 : 0);
+            if (workerTps <= 0) {
+                latch.countDown();
+                continue;
+            }
+
+            int finalWorkerId = workerId;
+            Thread worker = new Thread(
+                () -> {
+                    try {
+                        runWorker(client, config.targetUrl(), workerTps, startNanos, deadlineNanos, metrics, finalWorkerId);
+                    } finally {
+                        latch.countDown();
+                    }
+                },
+                "producer-" + workerId
+            );
+            worker.start();
+        }
+
+        latch.await();
+        statsExecutor.shutdownNow();
+        metrics.updateTps();
+        System.out.println("[PRODUCER] completed " + metrics.snapshot().toString().substring("[PRODUCER] ".length()));
+    }
+
+    private static void runWorker(
+        HttpClient client,
+        String targetUrl,
+        int workerTps,
+        long startNanos,
+        long deadlineNanos,
+        Metrics metrics,
+        int workerId
+    ) {
+        PayloadGenerator generator = new PayloadGenerator(System.nanoTime() + workerId);
+        long sent = 0L;
+
+        while (true) {
+            long now = System.nanoTime();
+            if (now >= deadlineNanos) {
+                return;
+            }
+
+            long elapsedNanos = now - startNanos;
+            long expectedSent = (elapsedNanos * workerTps) / 1_000_000_000L;
+            if (sent >= expectedSent) {
+                long sleepNanos = Math.min(200_000L, deadlineNanos - now);
+                if (sleepNanos > 0L) {
+                    LockSupport.parkNanos(sleepNanos);
+                }
+                continue;
+            }
+
+            sendOnce(client, targetUrl, generator.next(), metrics);
+            sent++;
+        }
+    }
+
+    private static void sendOnce(HttpClient client, String targetUrl, LogPayload payload, Metrics metrics) {
+        long startedAt = System.nanoTime();
+        HttpRequest request = HttpRequest.newBuilder()
+            .uri(URI.create(targetUrl))
+            .timeout(Duration.ofSeconds(5))
+            .header("Content-Type", "application/json")
+            .POST(HttpRequest.BodyPublishers.ofString(payload.toJson()))
+            .build();
+
+        try {
+            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+            long latencyNanos = System.nanoTime() - startedAt;
+            if (response.statusCode() == 202) {
+                metrics.recordSuccess(latencyNanos);
+                return;
+            }
+            metrics.recordFailure(latencyNanos);
+        } catch (IOException | InterruptedException exception) {
+            if (exception instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            metrics.recordFailure(System.nanoTime() - startedAt);
+        }
+    }
+}

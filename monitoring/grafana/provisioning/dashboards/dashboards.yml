@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: log-ingestion
+    orgId: 1
+    folder: Log Ingestion
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /var/lib/grafana/dashboards

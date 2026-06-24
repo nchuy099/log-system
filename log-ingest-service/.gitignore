@@ -1,0 +1,11 @@
+.env
+.env.*
+.gradle/
+build/
+out/
+*.log
+*.tmp
+*.swp
+.idea/
+*.iml
+.vscode/

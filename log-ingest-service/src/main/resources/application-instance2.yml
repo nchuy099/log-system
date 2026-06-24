@@ -1,0 +1,11 @@
+server:
+  port: 8082
+
+spring:
+  datasource:
+    hikari:
+      maximum-pool-size: 4
+      minimum-idle: 1
+
+ingest:
+  dead-letter-path: runtime/instance2/failed-logs.ndjson

@@ -1,0 +1,9 @@
+.gradle/
+.gradle-home/
+build/
+*/build/
+runtime/
+*.iml
+out/
+.agents
+.codex

@@ -1,0 +1,37 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: log-ingest-service
+  datasource:
+    url: jdbc:postgresql://localhost:5432/log_ingestion
+    username: log_ingestion
+    password: log_ingestion
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 6
+      minimum-idle: 2
+      connection-timeout: 3000
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+ingest:
+  dead-letter-path: runtime/failed-logs.ndjson
+  queue-capacity: 100000
+  worker-count: 4
+  batch-size: 1000
+  flush-interval-ms: 1000
+  retry-max-retries: 3
+  retry-base-delay-ms: 1000
+  shutdown-drain-timeout-seconds: 30
+  stats-aggregation-enabled: true
+  stats-aggregation-fixed-delay-ms: 300000
+  stats-aggregation-bucket-minutes: 5
