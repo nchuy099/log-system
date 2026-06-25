@@ -43,7 +43,8 @@ public class WorkerManager {
 
     @PostConstruct
     private void startWorkers() {
-        for (int index = 0; index < properties.getWorkerCount(); index++) {
+        int workerCount = properties.getWorkerCount();
+        for (int index = 0; index < workerCount; index++) {
             BatchLogWorker worker = new BatchLogWorker(
                 index,
                 queue,
@@ -58,7 +59,7 @@ public class WorkerManager {
             workers.add(worker);
             executorService.submit(worker);
         }
-        metrics.setRunningWorkers(properties.getWorkerCount());
+        metrics.setRunningWorkers(workerCount);
     }
 
     @PreDestroy

@@ -1,9 +1,9 @@
 # Java Log Ingestion
 
-Hệ thống gồm 2 ứng dụng trong cùng repo:
+Repo gồm 2 ứng dụng:
 
-- `log-ingest-service`: Spring Boot service nhận log JSON, đẩy vào bounded queue, gom batch và ghi PostgreSQL.
-- `log-producer`: Java CLI app sinh log ngẫu nhiên và bắn `POST /logs` theo TPS cấu hình.
+- `log-ingest-service`: Spring Boot service nhận log JSON, đẩy vào bounded queue, gom batch và ghi PostgreSQL
+- `log-producer`: Java CLI app sinh log ngẫu nhiên và bắn `POST /logs`
 
 ## Kiến trúc
 
@@ -18,13 +18,13 @@ Producer
 
 Luồng chính:
 
-1. Request đi vào `POST /logs`.
-2. Service validate request, map sang `LogEvent`, rồi `offer` vào queue.
-3. Queue còn chỗ thì trả `202`; đầy thì trả `429`.
-4. Worker poll queue, gom batch theo `batch-size` hoặc `flush-interval-ms`.
-5. Repository ghi DB bằng `JdbcTemplate.batchUpdate`.
-6. Nếu DB lỗi thì retry tối đa 3 lần với backoff `1s`, `2s`, `4s`.
-7. Hết retry thì ghi batch sang file dead-letter cấu hình trong `ingest.dead-letter-path`.
+1. Request đi vào `POST /logs`
+2. Service validate request, map sang `LogEvent`, rồi `offer` vào queue
+3. Queue còn chỗ thì trả `202`; đầy thì trả `429`
+4. Các worker poll queue, gom batch theo `batch-size` hoặc `flush-interval-ms`
+5. Repository ghi DB bằng `JdbcTemplate.batchUpdate`
+6. Nếu DB lỗi thì retry tối đa 3 lần với backoff `1s`, `2s`, `4s`
+7. Hết retry thì ghi batch sang file dead-letter cấu hình trong `ingest.dead-letter-path`
 
 ## API
 
@@ -48,21 +48,6 @@ Response:
 - `400 Bad Request`: validation fail
 - `429 Too Many Requests`: queue đầy
 
-### `GET /stats`
-
-Ví dụ response:
-
-```json
-{
-  "bucketTime": "2026-06-24T10:00:00",
-  "totalLogs": 99500,
-  "count2xx": 91000,
-  "count3xx": 500,
-  "count4xx": 6500,
-  "count5xx": 1500
-}
-```
-
 ## Cấu hình ingest service
 
 `log-ingest-service/src/main/resources/application.yml`
@@ -77,18 +62,16 @@ ingest:
   retry-max-retries: 3
   retry-base-delay-ms: 1000
   shutdown-drain-timeout-seconds: 30
-  stats-aggregation-enabled: true
-  stats-aggregation-fixed-delay-ms: 300000
-  stats-aggregation-bucket-minutes: 5
 ```
 
 ## Cấu hình producer
 
-Producer đọc cấu hình từ `log-producer/src/main/resources/application.yml`:
+`log-producer/src/main/resources/application.yml`
 
 ```yaml
 producer:
   target-url: http://localhost:8080/logs
+  response-log-path: runtime/producer-response-log.ndjson
   tps: 1000
   duration-seconds: 300
   threads: 4
@@ -98,11 +81,11 @@ producer:
 
 Yêu cầu:
 
-- PostgreSQL đang chạy trên `localhost:5432`
+- PostgreSQL chạy trên `localhost:5432`
 - Java 21
 - `psql` để nạp schema
 
-Tạo database và user local:
+Tạo database và user:
 
 ```bash
 psql -h localhost -U postgres -c "CREATE USER log_ingestion WITH PASSWORD 'log_ingestion';"
@@ -127,6 +110,8 @@ cp -r src/main/resources/. build/classes/
 java -cp build/classes com.example.logproducer.Main
 ```
 
+File phản hồi producer sẽ được ghi vào `log-producer/runtime/producer-response-log.ndjson`.
+
 Hoặc chạy artifact đã build:
 
 ```bash
@@ -144,48 +129,6 @@ Kiểm tra health:
 
 ```bash
 curl http://localhost:8080/actuator/health
-curl http://localhost:8080/stats
-```
-
-Theo dõi stats:
-
-```bash
-watch -n 2 curl http://localhost:8080/stats
-```
-
-## Scale ngang local
-
-Chạy 3 instance `log-ingest-service` sau Nginx load balancer:
-
-```bash
-./scripts/run-ingest-cluster.sh
-```
-
-Load balancer nhận traffic tại:
-
-```bash
-curl http://localhost:8080/lb-healthz
-```
-
-Producer tiếp tục bắn vào:
-
-```bash
-http://localhost:8080/logs
-```
-
-Stats vẫn theo từng instance:
-
-```bash
-./scripts/stats-ingest-cluster.sh
-curl http://localhost:8081/stats
-curl http://localhost:8082/stats
-curl http://localhost:8083/stats
-```
-
-Dừng cluster:
-
-```bash
-./scripts/stop-ingest-cluster.sh
 ```
 
 ## Docker monitoring stack
@@ -193,9 +136,9 @@ Dừng cluster:
 Stack Docker gồm:
 
 - `postgres`
-- `ingest1`, `ingest2`, `ingest3`
-- `nginx`
+- `ingest`
 - `cadvisor`
+- `node-exporter`
 - `prometheus`
 - `grafana`
 
@@ -215,7 +158,6 @@ Các endpoint chính:
 
 ```text
 http://localhost:8080/logs
-http://localhost:8080/lb-healthz
 http://localhost:9090
 http://localhost:3000
 ```
@@ -225,22 +167,6 @@ Grafana mặc định:
 ```text
 user: admin
 pass: admin
-```
-
-Grafana sẽ tự có:
-
-- datasource `Prometheus`
-- dashboard `Log Ingestion Containers`
-
-Dashboard mặc định theo dõi:
-
-- CPU usage per container
-- RAM working set per container
-
-Producer có thể tiếp tục bắn vào:
-
-```text
-http://localhost:8080/logs
 ```
 
 ## Kiểm thử overload
@@ -260,14 +186,10 @@ Khi overload:
 
 ## Monitoring demo
 
-- `curl http://localhost:8080/stats`
+- `curl http://localhost:8080/actuator/health`
 - `top` hoặc `htop`
 - file `runtime/failed-logs.ndjson` nếu cần kiểm tra dead-letter
 
-## Hướng mở rộng
 
-- Scale ngang nhiều ingest instance sau load balancer
-- Thay internal queue bằng Kafka hoặc RabbitMQ
-- Tách persistence worker thành service riêng
-- Partition bảng log theo ngày
-- Dùng Prometheus/Grafana cho metrics production
+v1:
+ 1200 tps

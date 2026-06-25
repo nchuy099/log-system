@@ -2,18 +2,15 @@ package com.example.logingest.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 
 import com.example.logingest.model.HttpMethod;
 import com.example.logingest.model.LogEvent;
-import com.example.logingest.model.StatsResponse;
 import com.example.logingest.service.LogEventMapper;
 import com.example.logingest.service.LogIngestionService;
 import java.time.LocalDateTime;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -55,25 +52,8 @@ class LogControllerTest {
     }
 
     @Test
-    void shouldReturnAggregatedStats() throws Exception {
-        when(ingestionService.currentStats()).thenReturn(
-            new StatsResponse(
-                LocalDateTime.parse("2026-06-24T10:00:00"),
-                120L,
-                100L,
-                0L,
-                15L,
-                5L
-            )
-        );
-
+    void shouldNotExposeStatsEndpoint() throws Exception {
         mockMvc.perform(get("/stats"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.bucketTime").value("2026-06-24T10:00:00"))
-            .andExpect(jsonPath("$.totalLogs").value(120))
-            .andExpect(jsonPath("$.count2xx").value(100))
-            .andExpect(jsonPath("$.count3xx").value(0))
-            .andExpect(jsonPath("$.count4xx").value(15))
-            .andExpect(jsonPath("$.count5xx").value(5));
+            .andExpect(status().isNotFound());
     }
 }

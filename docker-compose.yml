@@ -17,53 +17,19 @@ services:
       timeout: 5s
       retries: 10
 
-  ingest1:
+  ingest:
     build:
       context: .
       dockerfile: log-ingest-service/Dockerfile
-    container_name: log-ingestion-ingest1
+    container_name: log-ingestion-ingest
     depends_on:
       postgres:
         condition: service_healthy
-    command: ["--spring.profiles.active=docker,instance1"]
-    volumes:
-      - ingest1-runtime:/app/runtime
-
-  ingest2:
-    build:
-      context: .
-      dockerfile: log-ingest-service/Dockerfile
-    container_name: log-ingestion-ingest2
-    depends_on:
-      postgres:
-        condition: service_healthy
-    command: ["--spring.profiles.active=docker,instance2"]
-    volumes:
-      - ingest2-runtime:/app/runtime
-
-  ingest3:
-    build:
-      context: .
-      dockerfile: log-ingest-service/Dockerfile
-    container_name: log-ingestion-ingest3
-    depends_on:
-      postgres:
-        condition: service_healthy
-    command: ["--spring.profiles.active=docker,instance3"]
-    volumes:
-      - ingest3-runtime:/app/runtime
-
-  nginx:
-    image: nginx:1.27-alpine
-    container_name: log-ingestion-nginx
-    depends_on:
-      - ingest1
-      - ingest2
-      - ingest3
+    command: ["--spring.profiles.active=docker"]
     ports:
       - "8080:8080"
     volumes:
-      - ./infra/nginx/nginx.docker.conf:/etc/nginx/nginx.conf:ro
+      - ingest-runtime:/app/runtime
 
   cadvisor:
     image: gcr.io/cadvisor/cadvisor:v0.49.1
@@ -125,6 +91,4 @@ services:
 
 volumes:
   postgres-data:
-  ingest1-runtime:
-  ingest2-runtime:
-  ingest3-runtime:
+  ingest-runtime:

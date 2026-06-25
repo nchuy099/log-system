@@ -13,12 +13,14 @@ import java.util.Map;
 
 final class Config {
     private final String targetUrl;
+    private final String responseLogPath;
     private final int tps;
     private final int durationSeconds;
     private final int threads;
 
-    private Config(String targetUrl, int tps, int durationSeconds, int threads) {
+    private Config(String targetUrl, String responseLogPath, int tps, int durationSeconds, int threads) {
         this.targetUrl = targetUrl;
+        this.responseLogPath = responseLogPath;
         this.tps = tps;
         this.durationSeconds = durationSeconds;
         this.threads = threads;
@@ -28,6 +30,7 @@ final class Config {
         Map<String, String> values = loadApplicationYaml();
 
         String targetUrl = requireString(values, "producer.target-url");
+        String responseLogPath = requireString(values, "producer.response-log-path");
         int tps = parsePositiveInt("producer.tps", requireString(values, "producer.tps"));
         int durationSeconds = parsePositiveInt(
             "producer.duration-seconds",
@@ -38,8 +41,11 @@ final class Config {
         if (targetUrl.isBlank()) {
             throw new IllegalArgumentException("producer.target-url must not be empty");
         }
+        if (responseLogPath.isBlank()) {
+            throw new IllegalArgumentException("producer.response-log-path must not be empty");
+        }
 
-        return new Config(targetUrl, tps, durationSeconds, threads);
+        return new Config(targetUrl, responseLogPath, tps, durationSeconds, threads);
     }
 
     static boolean isHelp(String[] args) {
@@ -170,6 +176,10 @@ final class Config {
 
     String targetUrl() {
         return targetUrl;
+    }
+
+    String responseLogPath() {
+        return responseLogPath;
     }
 
     int tps() {

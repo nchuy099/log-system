@@ -32,6 +32,3 @@ ingest:
   retry-max-retries: 3
   retry-base-delay-ms: 1000
   shutdown-drain-timeout-seconds: 30
-  stats-aggregation-enabled: true
-  stats-aggregation-fixed-delay-ms: 300000
-  stats-aggregation-bucket-minutes: 5

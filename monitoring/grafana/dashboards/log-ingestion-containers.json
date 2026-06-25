@@ -128,7 +128,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"log-ingestion\",container_label_com_docker_compose_service=~\"ingest1|ingest2|ingest3|nginx|postgres|prometheus|grafana|cadvisor|node-exporter\",image!=\"\",container!=\"\"}[5m]))",
+          "expr": "sum by (container_label_com_docker_compose_service) (rate(container_cpu_usage_seconds_total{job=\"cadvisor\",container_label_com_docker_compose_project=\"log-ingestion\",container_label_com_docker_compose_service=~\"ingest|postgres|prometheus|grafana|cadvisor|node-exporter\",image!=\"\",container!=\"\"}[5m]))",
           "legendFormat": "{{container_label_com_docker_compose_service}}",
           "range": true,
           "refId": "A"
@@ -171,7 +171,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{job=\"cadvisor\",container_label_com_docker_compose_project=\"log-ingestion\",container_label_com_docker_compose_service=~\"ingest1|ingest2|ingest3|nginx|postgres|prometheus|grafana|cadvisor|node-exporter\",image!=\"\",container!=\"\"})",
+          "expr": "sum by (container_label_com_docker_compose_service) (container_memory_working_set_bytes{job=\"cadvisor\",container_label_com_docker_compose_project=\"log-ingestion\",container_label_com_docker_compose_service=~\"ingest|postgres|prometheus|grafana|cadvisor|node-exporter\",image!=\"\",container!=\"\"})",
           "legendFormat": "{{container_label_com_docker_compose_service}}",
           "range": true,
           "refId": "A"

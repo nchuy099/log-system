@@ -47,7 +47,19 @@ public final class Main {
             .version(HttpClient.Version.HTTP_1_1)
             .build();
         Metrics metrics = new Metrics();
+        try (ResponseFileLogger responseLogger = createResponseLogger(config)) {
+            run(config, client, metrics, responseLogger);
+        } catch (IOException exception) {
+            throw new IllegalArgumentException("cannot open response log file: " + exception.getMessage(), exception);
+        }
+    }
 
+    private static void run(
+        Config config,
+        HttpClient client,
+        Metrics metrics,
+        ResponseFileLogger responseLogger
+    ) throws InterruptedException {
         ScheduledExecutorService statsExecutor = Executors.newSingleThreadScheduledExecutor();
         long sampleSeconds = Metrics.TPS_SAMPLE_INTERVAL.toSeconds();
         statsExecutor.scheduleAtFixedRate(
@@ -77,7 +89,16 @@ public final class Main {
             Thread worker = new Thread(
                 () -> {
                     try {
-                        runWorker(client, config.targetUrl(), workerTps, startNanos, deadlineNanos, metrics, finalWorkerId);
+                        runWorker(
+                            client,
+                            config.targetUrl(),
+                            workerTps,
+                            startNanos,
+                            deadlineNanos,
+                            metrics,
+                            responseLogger,
+                            finalWorkerId
+                        );
                     } finally {
                         latch.countDown();
                     }
@@ -93,6 +114,12 @@ public final class Main {
         System.out.println("[PRODUCER] completed " + metrics.snapshot().toString().substring("[PRODUCER] ".length()));
     }
 
+    private static ResponseFileLogger createResponseLogger(Config config) throws IOException {
+        ResponseFileLogger responseLogger = new ResponseFileLogger(config.responseLogPath());
+        System.out.println("[PRODUCER] response log file: " + config.responseLogPath());
+        return responseLogger;
+    }
+
     private static void runWorker(
         HttpClient client,
         String targetUrl,
@@ -100,6 +127,7 @@ public final class Main {
         long startNanos,
         long deadlineNanos,
         Metrics metrics,
+        ResponseFileLogger responseLogger,
         int workerId
     ) {
         PayloadGenerator generator = new PayloadGenerator(System.nanoTime() + workerId);
@@ -124,7 +152,7 @@ public final class Main {
                 continue;
             }
 
-            sendOnce(client, targetUrl, generator.next(), metrics, inFlight);
+            sendOnce(client, targetUrl, generator.next(), metrics, responseLogger, inFlight);
             sent++;
         }
     }
@@ -134,6 +162,7 @@ public final class Main {
         String targetUrl,
         LogPayload payload,
         Metrics metrics,
+        ResponseFileLogger responseLogger,
         AtomicInteger inFlight
     ) {
         long startedAt = System.nanoTime();
@@ -151,14 +180,17 @@ public final class Main {
             try {
                 if (exception != null) {
                     metrics.recordFailure(latencyNanos);
+                    responseLogger.logFailure(payload, null, latencyNanos, exception);
                     return;
                 }
 
                 if (response.statusCode() == 202) {
                     metrics.recordSuccess(latencyNanos);
+                    responseLogger.logSuccess(payload, response.statusCode(), latencyNanos);
                     return;
                 }
                 metrics.recordFailure(latencyNanos);
+                responseLogger.logFailure(payload, response.statusCode(), latencyNanos, null);
             } finally {
                 inFlight.decrementAndGet();
             }
