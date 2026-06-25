@@ -6,13 +6,17 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 
 public final class Main {
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(5);
+
     private Main() {
     }
 
@@ -100,16 +104,19 @@ public final class Main {
     ) {
         PayloadGenerator generator = new PayloadGenerator(System.nanoTime() + workerId);
         long sent = 0L;
+        int maxInFlight = Math.max(16, workerTps);
+        AtomicInteger inFlight = new AtomicInteger();
 
         while (true) {
             long now = System.nanoTime();
             if (now >= deadlineNanos) {
+                waitForPending(inFlight);
                 return;
             }
 
             long elapsedNanos = now - startNanos;
             long expectedSent = (elapsedNanos * workerTps) / 1_000_000_000L;
-            if (sent >= expectedSent) {
+            if (sent >= expectedSent || inFlight.get() >= maxInFlight) {
                 long sleepNanos = Math.min(200_000L, deadlineNanos - now);
                 if (sleepNanos > 0L) {
                     LockSupport.parkNanos(sleepNanos);
@@ -117,33 +124,50 @@ public final class Main {
                 continue;
             }
 
-            sendOnce(client, targetUrl, generator.next(), metrics);
+            sendOnce(client, targetUrl, generator.next(), metrics, inFlight);
             sent++;
         }
     }
 
-    private static void sendOnce(HttpClient client, String targetUrl, LogPayload payload, Metrics metrics) {
+    private static void sendOnce(
+        HttpClient client,
+        String targetUrl,
+        LogPayload payload,
+        Metrics metrics,
+        AtomicInteger inFlight
+    ) {
         long startedAt = System.nanoTime();
         HttpRequest request = HttpRequest.newBuilder()
             .uri(URI.create(targetUrl))
-            .timeout(Duration.ofSeconds(5))
+            .timeout(REQUEST_TIMEOUT)
             .header("Content-Type", "application/json")
             .POST(HttpRequest.BodyPublishers.ofString(payload.toJson()))
             .build();
 
-        try {
-            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+        inFlight.incrementAndGet();
+        CompletableFuture<HttpResponse<Void>> future = client.sendAsync(request, HttpResponse.BodyHandlers.discarding());
+        future.whenComplete((response, exception) -> {
             long latencyNanos = System.nanoTime() - startedAt;
-            if (response.statusCode() == 202) {
-                metrics.recordSuccess(latencyNanos);
-                return;
+            try {
+                if (exception != null) {
+                    metrics.recordFailure(latencyNanos);
+                    return;
+                }
+
+                if (response.statusCode() == 202) {
+                    metrics.recordSuccess(latencyNanos);
+                    return;
+                }
+                metrics.recordFailure(latencyNanos);
+            } finally {
+                inFlight.decrementAndGet();
             }
-            metrics.recordFailure(latencyNanos);
-        } catch (IOException | InterruptedException exception) {
-            if (exception instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            metrics.recordFailure(System.nanoTime() - startedAt);
+        });
+    }
+
+    private static void waitForPending(AtomicInteger inFlight) {
+        while (inFlight.get() > 0) {
+            LockSupport.parkNanos(500_000L);
         }
     }
 }

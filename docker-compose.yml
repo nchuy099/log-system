@@ -73,17 +73,36 @@ services:
     privileged: true
     devices:
       - /dev/kmsg
+    command:
+      - --housekeeping_interval=10s
     volumes:
       - /:/rootfs:ro
-      - /var/run:/var/run:ro
+      - /var/run:/var/run:rw
+      - /var/run/docker.sock:/var/run/docker.sock:ro
       - /sys:/sys:ro
-      - /var/lib/docker/:/var/lib/docker:ro
+      - /var/lib/docker:/var/lib/docker:ro
+      - /var/lib/containerd:/var/lib/containerd:ro
+      - /dev/disk:/dev/disk:ro
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.1
+    container_name: log-ingestion-node-exporter
+    command:
+      - --path.rootfs=/host
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --collector.filesystem.mount-points-exclude=^/(dev|proc|sys|host|etc)($|/)
+    ports:
+      - "9100:9100"
+    volumes:
+      - /:/host:ro,rslave
 
   prometheus:
     image: prom/prometheus:v2.53.1
     container_name: log-ingestion-prometheus
     depends_on:
       - cadvisor
+      - node-exporter
     ports:
       - "9090:9090"
     volumes:
