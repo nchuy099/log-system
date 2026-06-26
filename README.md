@@ -146,8 +146,8 @@ Mục tiêu quan sát:
 
 Repo đã có sẵn 2 file CSV để đối chiếu:
 
-- Ingest service: [1000tps-ingest-stats.csv](/home/nchuy099/log-ingestion/1000tps-ingest-stats.csv)
-- Producer: [1000tps-producer-stats.csv](/home/nchuy099/log-ingestion/log-producer/runtime/1000tps-producer-stats.csv)
+- Ingest service: [1000tps/ingest-stats.csv](/home/nchuy099/log-ingestion/1000tps/ingest-stats.csv)
+- Producer: [1000tps/producer-stats.csv](/home/nchuy099/log-ingestion/1000tps/producer-stats.csv)
 
 Trích một phần thống kê ingest:
 
@@ -183,21 +183,33 @@ Nhận xét nhanh:
 
 Ảnh chụp tham chiếu:
 
-Local machine trước khi chạy:
+Local machine:
+
+Trước khi chạy:
 
 ![before-run-local-machine](1000tps/before-run-local-machine.png)
 
-Local machine trong khi chạy:
+Trong khi chạy:
 
 ![during-run-local-machine](1000tps/during-run-local-machine.png)
 
-Local machine sau khi chạy:
+Sau khi chạy:
 
 ![after-run-local-machine](1000tps/after-run-local-machine.png)
 
-Docker stats trong khi chạy:
+Docker stats:
+
+Trước khi chạy:
+
+![before-run-docker-stats](1000tps/before-run-docker-stats.png)
+
+Trong khi chạy:
 
 ![during-run-docker-stats](1000tps/during-run-docker-stats.png)
+
+Sau khi chạy:
+
+![after-run-docker-stats](1000tps/after-run-docker-stats.png)
 
 Tóm tắt local machine:
 
@@ -254,7 +266,7 @@ Nguồn số liệu:
 - [4000tps/producer-stats.csv](/home/nchuy099/log-ingestion/4000tps/producer-stats.csv)
 - [4000tps](/home/nchuy099/log-ingestion/4000tps)
 
-### 5.3 Kịch bản `4000tps-1cpu-2worker`
+### 5.3 Kịch bản `4000tps-1cpu-2workers`
 
 Điều kiện test:
 
@@ -265,9 +277,9 @@ Nguồn số liệu:
 
 Nguồn số liệu:
 
-- [4000tps-1cpu-2worker/ingest-stats.csv](/home/nchuy099/log-ingestion/4000tps-1cpu-2worker/ingest-stats.csv)
-- [4000tps-1cpu-2worker/producer-stats.csv](/home/nchuy099/log-ingestion/4000tps-1cpu-2worker/producer-stats.csv)
-- [4000tps-1cpu-2worker](/home/nchuy099/log-ingestion/4000tps-1cpu-2worker)
+- [4000tps-1cpu-2workers/ingest-stats.csv](/home/nchuy099/log-ingestion/4000tps-1cpu-2workers/ingest-stats.csv)
+- [4000tps-1cpu-2workers/producer-stats.csv](/home/nchuy099/log-ingestion/4000tps-1cpu-2workers/producer-stats.csv)
+- [4000tps-1cpu-2workers](/home/nchuy099/log-ingestion/4000tps-1cpu-2workers)
 
 ### 5.4 Bảng so sánh kết quả
 
@@ -277,12 +289,12 @@ So sánh dưới đây lấy latency theo dòng cuối của file producer CSV. 
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | `1000tps` | `0.5 CPU`, `512 MB` | 1 | `300s` | `0.984 ms` | `3.439 ms` | `7.223 ms` | `1007.611` | `1023.770` |
 | `4000tps` | `0.5 CPU`, `512 MB` | 1 | `500s` | `22.997 ms` | `81.101 ms` | `128.605 ms` | `2179.858` | `2191.632` |
-| `4000tps-1cpu-2worker` | `1 CPU`, `512 MB` | 2 | `500s` | `0.405 ms` | `0.317 ms` | `2.510 ms` | `3711.419` | `3783.476` |
+| `4000tps-1cpu-2workers` | `1 CPU`, `512 MB` | 2 | `500s` | `0.405 ms` | `0.317 ms` | `2.510 ms` | `3711.419` | `3783.476` |
 
 Nhận xét nhanh:
 
 - Hai kịch bản `4000 TPS` đều không có request fail ở dòng tổng kết cuối.
-- `4000tps-1cpu-2worker` cho latency thấp hơn rất mạnh so với `4000tps` chạy `0.5 CPU`, `1 worker`.
+- `4000tps-1cpu-2workers` cho latency thấp hơn rất mạnh so với `4000tps` chạy `0.5 CPU`, `1 worker`.
 - `avg receiveTps` và `avg insertTps` gần như bằng nhau ở cả 3 kịch bản, cho thấy ingest theo kịp tốc độ nhận trong toàn phiên đo.
 
 ## 6. Kết luận
