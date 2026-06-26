@@ -1,6 +1,6 @@
 producer:
-  target-url: http://34.21.244.47:8080/logs
+  target-url: http://localhost:8080/logs
   response-log-path: runtime/producer-response-log.ndjson
-  tps: 1200
-  duration-seconds: 300
-  threads: 4
+  tps: 4000
+  ramp-up-seconds: 30
+  duration-seconds: 480

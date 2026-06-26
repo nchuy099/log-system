@@ -1,0 +1,7 @@
+.git
+.gradle
+**/.gradle
+**/build
+**/out
+**/.idea
+**/.DS_Store

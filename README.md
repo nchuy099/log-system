@@ -1,70 +1,62 @@
 # Java Log Ingestion
 
-Repo gồm 2 ứng dụng:
+## 1. Giới thiệu
 
-- `log-ingest-service`: Spring Boot service nhận log JSON, đẩy vào bounded queue, gom batch và ghi PostgreSQL
-- `log-producer`: Java CLI app sinh log ngẫu nhiên và bắn `POST /logs`
+Project gồm 2 thành phần:
 
-## Kiến trúc
+- `log-ingest-service`: Spring Boot service nhận log JSON qua `POST /logs`, enqueue vào queue trong bộ nhớ, gom batch và ghi xuống PostgreSQL.
+- `log-producer`: ứng dụng Java CLI sinh log ngẫu nhiên và bắn request vào ingest service để test tải.
+
+Mô hình hiện tại:
 
 ```text
-Producer
+log-producer
   -> POST /logs
   -> log-ingest-service
   -> ArrayBlockingQueue
-  -> batch workers
-  -> PostgreSQL
+  -> 1 worker
+  -> batch insert PostgreSQL
 ```
 
-Luồng chính:
+Hành vi chính:
 
-1. Request đi vào `POST /logs`
-2. Service validate request, map sang `LogEvent`, rồi `offer` vào queue
-3. Queue còn chỗ thì trả `202`; đầy thì trả `429`
-4. Các worker poll queue, gom batch theo `batch-size` hoặc `flush-interval-ms`
-5. Repository ghi DB bằng `JdbcTemplate.batchUpdate`
-6. Nếu DB lỗi thì retry tối đa 3 lần với backoff `1s`, `2s`, `4s`
-7. Hết retry thì ghi batch sang file dead-letter cấu hình trong `ingest.dead-letter-path`
+- Request vào API chỉ enqueue rồi trả response, không chờ ghi DB xong mới trả.
+- Queue còn chỗ thì trả `202 Accepted`.
+- Queue đầy thì trả `429 Too Many Requests`.
+- Worker gom batch theo `batch-size` hoặc `flush-interval-ms`.
+- Nếu ghi DB lỗi thì retry theo số lần cấu hình; hết retry thì ghi vào dead-letter file.
 
-## API
+## 2. Cài đặt
 
-### `POST /logs`
+### Prerequisites
 
-Request:
+- Linux/macOS hoặc máy ảo có shell `bash`
+- Java 21
+- `javac` và `jar`
+- Docker Engine + Docker Compose plugin nếu chạy bằng container
+- PostgreSQL 16 nếu chạy local không qua Docker
+- `psql` để tạo database/schema khi chạy local
 
-```json
-{
-  "timestamp": "2026-06-23T10:15:30",
-  "ip": "192.168.1.10",
-  "method": "GET",
-  "path": "/api/products",
-  "status": 200
-}
-```
-
-Response:
-
-- `202 Accepted`: enqueue thành công
-- `400 Bad Request`: validation fail
-- `429 Too Many Requests`: queue đầy
-
-## Cấu hình ingest service
+### Cấu hình hiện tại
 
 `log-ingest-service/src/main/resources/application.yml`
 
 ```yaml
+server:
+  port: 8080
+  tomcat:
+    threads:
+      max: 300
+      min-spare: 50
+    accept-count: 1000
+    max-connections: 10000
+
 ingest:
-  dead-letter-path: runtime/failed-logs.ndjson
-  queue-capacity: 100000
-  worker-count: 4
+  queue-capacity: 5000
+  worker-count: 1
   batch-size: 1000
   flush-interval-ms: 1000
-  retry-max-retries: 3
-  retry-base-delay-ms: 1000
-  shutdown-drain-timeout-seconds: 30
 ```
-
-## Cấu hình producer
 
 `log-producer/src/main/resources/application.yml`
 
@@ -73,19 +65,44 @@ producer:
   target-url: http://localhost:8080/logs
   response-log-path: runtime/producer-response-log.ndjson
   tps: 1000
+  ramp-up-seconds: 30
   duration-seconds: 300
-  threads: 4
 ```
 
-## Chạy local
+### Chạy bằng Docker
 
-Yêu cầu:
+Stack Docker hiện tại chỉ gồm:
 
-- PostgreSQL chạy trên `localhost:5432`
-- Java 21
-- `psql` để nạp schema
+- `postgres`
+- `ingest`
 
-Tạo database và user:
+Lệnh chạy:
+
+```bash
+DOCKER_BUILDKIT=1 docker compose up -d --build
+```
+
+Dừng stack:
+
+```bash
+docker compose down
+```
+
+Kiểm tra nhanh:
+
+```bash
+docker compose ps
+curl http://localhost:8080/actuator/health
+```
+
+Lưu ý:
+
+- PostgreSQL map ra host qua cổng `5433`
+- Ingest service map ra host qua cổng `8080`
+
+### Chạy local
+
+Tạo database:
 
 ```bash
 psql -h localhost -U postgres -c "CREATE USER log_ingestion WITH PASSWORD 'log_ingestion';"
@@ -110,86 +127,144 @@ cp -r src/main/resources/. build/classes/
 java -cp build/classes com.example.logproducer.Main
 ```
 
-File phản hồi producer sẽ được ghi vào `log-producer/runtime/producer-response-log.ndjson`.
-
-Hoặc chạy artifact đã build:
-
-```bash
-cd log-ingest-service && ./gradlew build
-cd ../log-producer
-mkdir -p build/classes build/libs
-javac --release 21 -d build/classes $(find src/main/java -name '*.java')
-cp -r src/main/resources/. build/classes/
-jar --create --file build/libs/log-producer.jar --main-class com.example.logproducer.Main -C build/classes .
-java -jar ../log-ingest-service/build/libs/log-ingest-service-0.1.0.jar
-java -jar build/libs/log-producer.jar
-```
-
-Kiểm tra health:
-
-```bash
-curl http://localhost:8080/actuator/health
-```
-
-## Docker monitoring stack
-
-Stack Docker gồm:
-
-- `postgres`
-- `ingest`
-- `cadvisor`
-- `node-exporter`
-- `prometheus`
-- `grafana`
-
-Chạy stack:
-
-```bash
-docker compose up --build -d
-```
-
-Dừng stack:
-
-```bash
-docker compose down
-```
-
-Các endpoint chính:
+File phản hồi của producer được ghi tại:
 
 ```text
-http://localhost:8080/logs
-http://localhost:9090
-http://localhost:3000
+log-producer/runtime/producer-response-log.ndjson
 ```
 
-Grafana mặc định:
+## 3. Các kịch bản test
 
-```text
-user: admin
-pass: admin
+Mục này để sẵn form ghi kết quả từ `log-producer`. Khi chạy test, điền thêm số liệu thực tế vào từng kịch bản.
+
+### Kịch bản 1: Baseline 100 TPS
+
+Mục tiêu:
+
+- Kiểm tra hệ thống ổn định ở tải thấp
+- Xác nhận request thành công liên tục, queue không tăng đột biến
+
+Cấu hình producer:
+
+```yaml
+producer:
+  tps: 100
+  ramp-up-seconds: 0
+  duration-seconds: 300
 ```
 
-## Kiểm thử overload
+Thống kê:
 
-Các mức khuyến nghị:
+- averageLatency=...ms
+- p50=...ms
+- p95=...ms
+- p99=...ms
+- success=...
+- failed=...
+- statusCode 202=...
+- statusCode 429=...
 
-- `100 log/s`
-- `500 log/s`
-- `1000 log/s`
-- `2000 log/s`
+Ghi chú:
 
-Khi overload:
+- ...
 
-- `rejectedTotal` tăng do queue đầy
-- `queueSize` có thể tăng mạnh trong lúc chạy
-- `droppedTotal` chỉ tăng khi DB lỗi kéo dài và retry fail
+### Kịch bản 2: Mức tải trung bình 500 TPS
 
-## Monitoring demo
+Mục tiêu:
 
+- Kiểm tra khả năng batch insert trong điều kiện tải ổn định
+- Theo dõi queue, retry và dead-letter nếu có
+
+Cấu hình producer:
+
+```yaml
+producer:
+  tps: 500
+  ramp-up-seconds: 10
+  duration-seconds: 300
+```
+
+Thống kê:
+
+- averageLatency=...ms
+- p50=...ms
+- p95=...ms
+- p99=...ms
+- success=...
+- failed=...
+- statusCode 202=...
+- statusCode 429=...
+
+Ghi chú:
+
+- ...
+
+### Kịch bản 3: Mức tải cao 1000 TPS
+
+Mục tiêu:
+
+- Kiểm tra ngưỡng hiện tại của ingest service
+- Xác định latency tăng do network, Tomcat, queue hay DB
+
+Cấu hình producer:
+
+```yaml
+producer:
+  tps: 1000
+  ramp-up-seconds: 30
+  duration-seconds: 300
+```
+
+Thống kê:
+
+- averageLatency=...ms
+- p50=...ms
+- p95=...ms
+- p99=...ms
+- success=...
+- failed=...
+- statusCode 202=...
+- statusCode 429=...
+
+Ghi chú:
+
+- ...
+
+### Kịch bản 4: Overload / Stress
+
+Mục tiêu:
+
+- Chủ động đẩy hệ thống vào vùng quá tải
+- Xem request fail theo dạng nào: timeout, client abort, 429, DB chậm
+
+Cấu hình producer:
+
+```yaml
+producer:
+  tps: ...
+  ramp-up-seconds: ...
+  duration-seconds: ...
+```
+
+Thống kê:
+
+- averageLatency=...ms
+- p50=...ms
+- p95=...ms
+- p99=...ms
+- success=...
+- failed=...
+- statusCode 202=...
+- statusCode 429=...
+
+Ghi chú:
+
+- ...
+
+### Nguồn số liệu cần đối chiếu khi test
+
+- Log producer trên stdout
+- File `log-producer/runtime/producer-response-log.ndjson`
+- Log của `log-ingest-service`
 - `curl http://localhost:8080/actuator/health`
-- `top` hoặc `htop`
-- file `runtime/failed-logs.ndjson` nếu cần kiểm tra dead-letter
-
-
-v1:
- 1200 tps
+- Dead-letter file: `log-ingest-service/runtime/failed-logs.ndjson` hoặc volume `/app/runtime/failed-logs.ndjson` khi chạy Docker

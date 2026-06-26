@@ -1,11 +1,20 @@
 server:
   port: 8080
+  tomcat:
+    threads:
+      max: 300
+      min-spare: 50
+    accept-count: 1000
+    max-connections: 10000
+    accesslog:
+      enabled: true
+      pattern: '%h %l %u %t "%r" %s %b %D'
 
 spring:
   application:
     name: log-ingest-service
   datasource:
-    url: jdbc:postgresql://localhost:5432/log_ingestion
+    url: jdbc:postgresql://localhost:5432/log_ingestion?reWriteBatchedInserts=true
     username: log_ingestion
     password: log_ingestion
     driver-class-name: org.postgresql.Driver
@@ -25,8 +34,8 @@ management:
 
 ingest:
   dead-letter-path: runtime/failed-logs.ndjson
-  queue-capacity: 100000
-  worker-count: 4
+  queue-capacity: 5000
+  worker-count: 3
   batch-size: 1000
   flush-interval-ms: 1000
   retry-max-retries: 3

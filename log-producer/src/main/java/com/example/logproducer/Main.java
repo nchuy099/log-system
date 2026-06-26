@@ -7,7 +7,6 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -74,41 +73,16 @@ public final class Main {
 
         long startNanos = System.nanoTime();
         long deadlineNanos = startNanos + Duration.ofSeconds(config.durationSeconds()).toNanos();
-        CountDownLatch latch = new CountDownLatch(config.threads());
-        int baseTps = config.tps() / config.threads();
-        int remainder = config.tps() % config.threads();
-
-        for (int workerId = 0; workerId < config.threads(); workerId++) {
-            int workerTps = baseTps + (workerId < remainder ? 1 : 0);
-            if (workerTps <= 0) {
-                latch.countDown();
-                continue;
-            }
-
-            int finalWorkerId = workerId;
-            Thread worker = new Thread(
-                () -> {
-                    try {
-                        runWorker(
-                            client,
-                            config.targetUrl(),
-                            workerTps,
-                            startNanos,
-                            deadlineNanos,
-                            metrics,
-                            responseLogger,
-                            finalWorkerId
-                        );
-                    } finally {
-                        latch.countDown();
-                    }
-                },
-                "producer-" + workerId
-            );
-            worker.start();
-        }
-
-        latch.await();
+        runLoop(
+            client,
+            config.targetUrl(),
+            config.tps(),
+            config.rampUpSeconds(),
+            startNanos,
+            deadlineNanos,
+            metrics,
+            responseLogger
+        );
         statsExecutor.shutdownNow();
         metrics.updateTps();
         System.out.println("[PRODUCER] completed " + metrics.snapshot().toString().substring("[PRODUCER] ".length()));
@@ -120,19 +94,19 @@ public final class Main {
         return responseLogger;
     }
 
-    private static void runWorker(
+    private static void runLoop(
         HttpClient client,
         String targetUrl,
-        int workerTps,
+        int targetTps,
+        int rampUpSeconds,
         long startNanos,
         long deadlineNanos,
         Metrics metrics,
-        ResponseFileLogger responseLogger,
-        int workerId
+        ResponseFileLogger responseLogger
     ) {
-        PayloadGenerator generator = new PayloadGenerator(System.nanoTime() + workerId);
+        PayloadGenerator generator = new PayloadGenerator(System.nanoTime());
         long sent = 0L;
-        int maxInFlight = Math.max(16, workerTps);
+        int maxInFlight = Math.max(16, targetTps);
         AtomicInteger inFlight = new AtomicInteger();
 
         while (true) {
@@ -143,7 +117,7 @@ public final class Main {
             }
 
             long elapsedNanos = now - startNanos;
-            long expectedSent = (elapsedNanos * workerTps) / 1_000_000_000L;
+            long expectedSent = calculateExpectedSent(targetTps, elapsedNanos, rampUpSeconds);
             if (sent >= expectedSent || inFlight.get() >= maxInFlight) {
                 long sleepNanos = Math.min(200_000L, deadlineNanos - now);
                 if (sleepNanos > 0L) {
@@ -195,6 +169,22 @@ public final class Main {
                 inFlight.decrementAndGet();
             }
         });
+    }
+
+    private static long calculateExpectedSent(int targetTps, long elapsedNanos, int rampUpSeconds) {
+        if (rampUpSeconds <= 0) {
+            return (elapsedNanos * targetTps) / 1_000_000_000L;
+        }
+
+        double elapsedSeconds = elapsedNanos / 1_000_000_000.0;
+        double rampSeconds = rampUpSeconds;
+        double expectedSent;
+        if (elapsedSeconds < rampSeconds) {
+            expectedSent = targetTps * elapsedSeconds * elapsedSeconds / (2.0 * rampSeconds);
+        } else {
+            expectedSent = targetTps * (elapsedSeconds - (rampSeconds / 2.0));
+        }
+        return (long) Math.floor(expectedSent);
     }
 
     private static void waitForPending(AtomicInteger inFlight) {

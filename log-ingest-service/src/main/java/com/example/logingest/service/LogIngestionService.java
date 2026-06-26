@@ -2,6 +2,7 @@ package com.example.logingest.service;
 
 import com.example.logingest.config.IngestProperties;
 import com.example.logingest.metrics.LogMetrics;
+import com.example.logingest.metrics.OperationalStatsSnapshot;
 import com.example.logingest.model.LogEvent;
 import com.example.logingest.queue.LogQueue;
 import org.springframework.stereotype.Service;
@@ -31,5 +32,13 @@ public class LogIngestionService {
         }
         metrics.setQueueSize(queue.size());
         return accepted;
+    }
+
+    public int queueSize() {
+        return queue.size();
+    }
+
+    public OperationalStatsSnapshot stats() {
+        return metrics.snapshot();
     }
 }
