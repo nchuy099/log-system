@@ -5,7 +5,7 @@ spring:
   application:
     name: log-ingest-service
   datasource:
-    url: jdbc:postgresql://localhost:5432/log_ingestion
+    url: jdbc:postgresql://localhost:5432/log_ingestion?reWriteBatchedInserts=true
     username: log_ingestion
     password: log_ingestion
     driver-class-name: org.postgresql.Driver
@@ -33,3 +33,16 @@ ingest:
   retry-max-retries: 3
   retry-base-delay-ms: 1000
   shutdown-drain-timeout-seconds: 30
+
+
+# logging:
+#   level:
+#     # 1. Bật log để xem Spring JDBC quản lý Connection và thực thi Batch như thế nào
+#     org.springframework.jdbc.core.JdbcTemplate: DEBUG
+#     org.springframework.jdbc.core.StatementCreatorUtils: TRACE
+#     org.postgresql.core.v3.QueryExecutorImpl: TRACE
+#     # 2. Bật log của Driver PostgreSQL để xem câu lệnh Native thực tế gửi xuống DB
+#     org.postgresql: DEBUG
+    
+#     # 3. (Tùy chọn) Bật log của HikariCP để xem các Worker có phải xếp hàng đợi mượn Connection không
+#     com.zaxxer.hikari: DEBUG
