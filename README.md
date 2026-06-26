@@ -35,12 +35,29 @@ Payload thực tế đang gửi vào service là JSON tương ứng:
 Luồng xử lý:
 
 ```text
-log-producer
-  -> POST /logs
-  -> log-ingest-service
-  -> internal queue
-  -> batch workers
-  -> PostgreSQL
+                    +----------------------+
+                    |     log-producer     |
+                    +----------------------+
+                               |
+                               v
+                    +----------------------+
+                    |      POST /logs      |
+                    +----------------------+
+                               |
+                               v
+                    +----------------------+
+                    |    internal queue    |
+                    +----------------------+
+                               |
+                               v
+                    +----------------------+
+                    |   BatchLogWorker(s)  |
+                    +----------------------+
+                               |
+                               v
+                    +----------------------+
+                    |      PostgreSQL      |
+                    +----------------------+
 ```
 
 Các thành phần chính:
