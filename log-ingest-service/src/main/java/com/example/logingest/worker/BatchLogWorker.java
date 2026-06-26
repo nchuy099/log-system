@@ -8,13 +8,16 @@ import com.example.logingest.service.DeadLetterService;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-public class BatchDispatchConsumer implements Runnable {
+public class BatchLogWorker implements Runnable {
 
+    private static final Logger log = LoggerFactory.getLogger(BatchLogWorker.class);
+
+    private final int workerId;
     private final LogQueue queue;
-    private final ThreadPoolExecutor executionExecutor;
     private final LogRepository repository;
     private final LogMetrics metrics;
     private final DeadLetterService deadLetterService;
@@ -24,9 +27,9 @@ public class BatchDispatchConsumer implements Runnable {
     private final Duration baseDelay;
     private volatile boolean running = true;
 
-    public BatchDispatchConsumer(
+    public BatchLogWorker(
+        int workerId,
         LogQueue queue,
-        ThreadPoolExecutor executionExecutor,
         LogRepository repository,
         LogMetrics metrics,
         DeadLetterService deadLetterService,
@@ -35,8 +38,8 @@ public class BatchDispatchConsumer implements Runnable {
         int retryMaxRetries,
         Duration baseDelay
     ) {
+        this.workerId = workerId;
         this.queue = queue;
-        this.executionExecutor = executionExecutor;
         this.repository = repository;
         this.metrics = metrics;
         this.deadLetterService = deadLetterService;
@@ -55,7 +58,6 @@ public class BatchDispatchConsumer implements Runnable {
                 if (first == null) {
                     continue;
                 }
-
                 batch.add(first);
                 long deadlineNanos = System.nanoTime() + flushInterval.toNanos();
                 while (batch.size() < batchSize) {
@@ -63,20 +65,17 @@ public class BatchDispatchConsumer implements Runnable {
                     if (batch.size() >= batchSize) {
                         break;
                     }
-
                     long remainingNanos = deadlineNanos - System.nanoTime();
                     if (remainingNanos <= 0) {
                         break;
                     }
-
                     LogEvent next = queue.poll(remainingNanos, TimeUnit.NANOSECONDS);
                     if (next == null) {
                         break;
                     }
                     batch.add(next);
                 }
-
-                dispatch(batch);
+                flush(batch);
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
                 break;
@@ -84,26 +83,35 @@ public class BatchDispatchConsumer implements Runnable {
         }
     }
 
-    private void dispatch(List<LogEvent> batch) {
+    private void flush(List<LogEvent> batch) throws InterruptedException {
         if (batch.isEmpty()) {
             return;
         }
-
-        List<LogEvent> batchToInsert = new ArrayList<>(batch);
-        executionExecutor.execute(
-            new BatchInsertTask(
-                batchToInsert,
-                repository,
-                metrics,
-                deadLetterService,
-                queue,
-                retryMaxRetries,
-                baseDelay
-            )
-        );
-        batch.clear();
-        metrics.setQueueSize(queue.size());
-        metrics.setDispatchQueueSize(executionExecutor.getQueue().size());
+        int attempt = 0;
+        while (attempt <= retryMaxRetries) {
+            try {
+                repository.batchInsert(batch);
+                metrics.incrementInserted(batch.size());
+                metrics.recordSuccessfulBatch(batch.size());
+                metrics.setQueueSize(queue.size());
+                batch.clear();
+                return;
+            } catch (RuntimeException exception) {
+                attempt++;
+                metrics.incrementDbErrors();
+                if (attempt > retryMaxRetries) {
+                    deadLetterService.writeBatch(batch, attempt, exception.getMessage());
+                    metrics.incrementDropped(batch.size());
+                    log.error("Worker {} dropped batch of {} logs after {} attempts", workerId, batch.size(), attempt, exception);
+                    batch.clear();
+                    metrics.setQueueSize(queue.size());
+                    return;
+                }
+                long delayMs = baseDelay.toMillis() * (1L << (attempt - 1));
+                log.warn("Worker {} batch insert failed on attempt {}, retrying in {} ms", workerId, attempt, delayMs, exception);
+                Thread.sleep(delayMs);
+            }
+        }
     }
 
     public void stop() {

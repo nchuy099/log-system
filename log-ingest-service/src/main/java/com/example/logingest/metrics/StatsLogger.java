@@ -20,13 +20,12 @@ public class StatsLogger {
     public void logStats() {
         OperationalStatsSnapshot stats = metrics.snapshot();
         log.info(
-            "[STATS] received={} inserted={} rejected={} dropped={} queueSize={} dispatchQueueSize={} receiveTps={} insertTps={} avgBatchSize={}",
+            "[STATS] received={} inserted={} rejected={} dropped={} queueSize={} receiveTps={} insertTps={} avgBatchSize={}",
             stats.receivedTotal(),
             stats.insertedTotal(),
             stats.rejectedTotal(),
             stats.droppedTotal(),
             stats.queueSize(),
-            stats.dispatchQueueSize(),
             stats.currentReceiveTps(),
             stats.currentInsertTps(),
             Math.round(stats.avgBatchSize())

@@ -18,13 +18,7 @@ final class Config {
     private final int durationSeconds;
     private final int threads;
 
-    private Config(
-        String targetUrl,
-        String responseLogPath,
-        int tps,
-        int durationSeconds,
-        int threads
-    ) {
+    private Config(String targetUrl, String responseLogPath, int tps, int durationSeconds, int threads) {
         this.targetUrl = targetUrl;
         this.responseLogPath = responseLogPath;
         this.tps = tps;
