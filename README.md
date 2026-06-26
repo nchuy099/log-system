@@ -183,12 +183,21 @@ Nhận xét nhanh:
 
 Ảnh chụp tham chiếu:
 
-- Local machine trước khi chạy: [before-run-local-machine.png](/home/nchuy099/log-ingestion/1000tps/before-run-local-machine.png)
-- Local machine trong khi chạy: [during-run-local-machine.png](/home/nchuy099/log-ingestion/1000tps/during-run-local-machine.png)
-- Local machine sau khi chạy: [after-run-local-machine.png](/home/nchuy099/log-ingestion/1000tps/after-run-local-machine.png)
-- Docker stats trước khi chạy: [before-run-docker-stats.png](/home/nchuy099/log-ingestion/1000tps/before-run-docker-stats.png)
-- Docker stats trong khi chạy: [during-run-docker-stats.png](/home/nchuy099/log-ingestion/1000tps/during-run-docker-stats.png)
-- Docker stats sau khi chạy: [after-run-docker-stats.png](/home/nchuy099/log-ingestion/1000tps/after-run-docker-stats.png)
+Local machine trước khi chạy:
+
+![before-run-local-machine](1000tps/before-run-local-machine.png)
+
+Local machine trong khi chạy:
+
+![during-run-local-machine](1000tps/during-run-local-machine.png)
+
+Local machine sau khi chạy:
+
+![after-run-local-machine](1000tps/after-run-local-machine.png)
+
+Docker stats trong khi chạy:
+
+![during-run-docker-stats](1000tps/during-run-docker-stats.png)
 
 Tóm tắt local machine:
 
