@@ -18,6 +18,9 @@ public class IngestProperties {
     @Min(1)
     private int workerCount = 4;
 
+    @Min(0)
+    private int dispatchQueueCapacity = 0;
+
     @Min(1)
     private int batchSize = 1_000;
 
@@ -55,6 +58,14 @@ public class IngestProperties {
 
     public void setWorkerCount(int workerCount) {
         this.workerCount = workerCount;
+    }
+
+    public int getDispatchQueueCapacity() {
+        return dispatchQueueCapacity > 0 ? dispatchQueueCapacity : workerCount * 2;
+    }
+
+    public void setDispatchQueueCapacity(int dispatchQueueCapacity) {
+        this.dispatchQueueCapacity = dispatchQueueCapacity;
     }
 
     public int getBatchSize() {

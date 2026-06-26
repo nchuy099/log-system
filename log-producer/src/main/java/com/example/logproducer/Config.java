@@ -17,13 +17,22 @@ final class Config {
     private final int tps;
     private final int durationSeconds;
     private final int threads;
+    private final int rampUpSeconds;
 
-    private Config(String targetUrl, String responseLogPath, int tps, int durationSeconds, int threads) {
+    private Config(
+        String targetUrl,
+        String responseLogPath,
+        int tps,
+        int durationSeconds,
+        int threads,
+        int rampUpSeconds
+    ) {
         this.targetUrl = targetUrl;
         this.responseLogPath = responseLogPath;
         this.tps = tps;
         this.durationSeconds = durationSeconds;
         this.threads = threads;
+        this.rampUpSeconds = rampUpSeconds;
     }
 
     static Config load() throws IOException {
@@ -37,6 +46,10 @@ final class Config {
             requireString(values, "producer.duration-seconds")
         );
         int threads = parsePositiveInt("producer.threads", requireString(values, "producer.threads"));
+        int rampUpSeconds = parseNonNegativeInt(
+            "producer.ramp-up-seconds",
+            values.getOrDefault("producer.ramp-up-seconds", "0")
+        );
 
         if (targetUrl.isBlank()) {
             throw new IllegalArgumentException("producer.target-url must not be empty");
@@ -45,7 +58,7 @@ final class Config {
             throw new IllegalArgumentException("producer.response-log-path must not be empty");
         }
 
-        return new Config(targetUrl, responseLogPath, tps, durationSeconds, threads);
+        return new Config(targetUrl, responseLogPath, tps, durationSeconds, threads, rampUpSeconds);
     }
 
     static boolean isHelp(String[] args) {
@@ -133,6 +146,19 @@ final class Config {
         return parsed;
     }
 
+    private static int parseNonNegativeInt(String field, String rawValue) {
+        final int parsed;
+        try {
+            parsed = Integer.parseInt(rawValue);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException(field + " must be an integer", exception);
+        }
+        if (parsed < 0) {
+            throw new IllegalArgumentException(field + " must be greater than or equal to 0");
+        }
+        return parsed;
+    }
+
     private static int countLeadingSpaces(String value) {
         int index = 0;
         while (index < value.length() && value.charAt(index) == ' ') {
@@ -192,5 +218,9 @@ final class Config {
 
     int threads() {
         return threads;
+    }
+
+    int rampUpSeconds() {
+        return rampUpSeconds;
     }
 }

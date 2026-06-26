@@ -93,6 +93,7 @@ public final class Main {
                             client,
                             config.targetUrl(),
                             workerTps,
+                            config.rampUpSeconds(),
                             startNanos,
                             deadlineNanos,
                             metrics,
@@ -124,6 +125,7 @@ public final class Main {
         HttpClient client,
         String targetUrl,
         int workerTps,
+        int rampUpSeconds,
         long startNanos,
         long deadlineNanos,
         Metrics metrics,
@@ -143,7 +145,7 @@ public final class Main {
             }
 
             long elapsedNanos = now - startNanos;
-            long expectedSent = (elapsedNanos * workerTps) / 1_000_000_000L;
+            long expectedSent = calculateExpectedSent(workerTps, elapsedNanos, rampUpSeconds);
             if (sent >= expectedSent || inFlight.get() >= maxInFlight) {
                 long sleepNanos = Math.min(200_000L, deadlineNanos - now);
                 if (sleepNanos > 0L) {
@@ -195,6 +197,22 @@ public final class Main {
                 inFlight.decrementAndGet();
             }
         });
+    }
+
+    private static long calculateExpectedSent(int workerTps, long elapsedNanos, int rampUpSeconds) {
+        if (rampUpSeconds <= 0) {
+            return (elapsedNanos * workerTps) / 1_000_000_000L;
+        }
+
+        double elapsedSeconds = elapsedNanos / 1_000_000_000.0;
+        double rampSeconds = rampUpSeconds;
+        double expectedSent;
+        if (elapsedSeconds < rampSeconds) {
+            expectedSent = workerTps * elapsedSeconds * elapsedSeconds / (2.0 * rampSeconds);
+        } else {
+            expectedSent = workerTps * (elapsedSeconds - (rampSeconds / 2.0));
+        }
+        return (long) Math.floor(expectedSent);
     }
 
     private static void waitForPending(AtomicInteger inFlight) {

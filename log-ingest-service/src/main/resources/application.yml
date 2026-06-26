@@ -10,9 +10,9 @@ spring:
     password: log_ingestion
     driver-class-name: org.postgresql.Driver
     hikari:
-      maximum-pool-size: 6
-      minimum-idle: 2
-      connection-timeout: 3000
+      maximum-pool-size: 12
+      minimum-idle: 4
+      connection-timeout: 5000
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -25,8 +25,9 @@ management:
 
 ingest:
   dead-letter-path: runtime/failed-logs.ndjson
-  queue-capacity: 100000
-  worker-count: 4
+  queue-capacity: 50000
+  worker-count: 12
+  dispatch-queue-capacity: 1000
   batch-size: 1000
   flush-interval-ms: 1000
   retry-max-retries: 3

@@ -18,6 +18,7 @@ public class LogMetrics {
     private final LongAdder successfulBatchCount = new LongAdder();
     private final LongAdder successfulBatchSizeSum = new LongAdder();
     private final AtomicLong queueSize = new AtomicLong();
+    private final AtomicLong dispatchQueueSize = new AtomicLong();
     private final AtomicLong queueCapacity = new AtomicLong();
     private final AtomicLong runningWorkers = new AtomicLong();
     private final AtomicLong currentReceiveTps = new AtomicLong();
@@ -34,6 +35,10 @@ public class LogMetrics {
 
     public void setQueueSize(int size) {
         queueSize.set(size);
+    }
+
+    public void setDispatchQueueSize(int size) {
+        dispatchQueueSize.set(size);
     }
 
     public void setRunningWorkers(int count) {
@@ -94,6 +99,7 @@ public class LogMetrics {
             droppedTotal.sum(),
             dbErrorTotal.sum(),
             queueSize.get(),
+            dispatchQueueSize.get(),
             queueCapacity.get(),
             currentReceiveTps.get(),
             currentInsertTps.get(),

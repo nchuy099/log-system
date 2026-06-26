@@ -7,6 +7,7 @@ public record OperationalStatsSnapshot(
     long droppedTotal,
     long dbErrorTotal,
     long queueSize,
+    long dispatchQueueSize,
     long queueCapacity,
     long currentReceiveTps,
     long currentInsertTps,

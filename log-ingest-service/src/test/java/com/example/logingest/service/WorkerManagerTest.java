@@ -31,6 +31,7 @@ class WorkerManagerTest {
         startWorkers.invoke(manager);
 
         assertThat(metrics.snapshot().runningWorkers()).isEqualTo(3);
+        assertThat(metrics.snapshot().dispatchQueueSize()).isZero();
 
         manager.shutdown();
         assertThat(metrics.snapshot().runningWorkers()).isZero();
