@@ -33,6 +33,8 @@ public class IngestProperties {
     @Min(1)
     private long shutdownDrainTimeoutSeconds = 30;
 
+    private String statsCsvPath;
+
     public int getQueueCapacity() {
         return queueCapacity;
     }
@@ -95,5 +97,13 @@ public class IngestProperties {
 
     public void setShutdownDrainTimeoutSeconds(long shutdownDrainTimeoutSeconds) {
         this.shutdownDrainTimeoutSeconds = shutdownDrainTimeoutSeconds;
+    }
+
+    public String getStatsCsvPath() {
+        return statsCsvPath;
+    }
+
+    public void setStatsCsvPath(String statsCsvPath) {
+        this.statsCsvPath = statsCsvPath;
     }
 }

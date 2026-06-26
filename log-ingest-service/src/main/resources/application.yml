@@ -34,8 +34,9 @@ management:
 
 ingest:
   dead-letter-path: runtime/failed-logs.ndjson
+  stats-csv-path: runtime/ingest-stats.csv
   queue-capacity: 5000
-  worker-count: 3
+  worker-count: 1
   batch-size: 1000
   flush-interval-ms: 1000
   retry-max-retries: 3

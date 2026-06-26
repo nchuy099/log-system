@@ -1,6 +1,7 @@
 producer:
   target-url: http://localhost:8080/logs
   response-log-path: runtime/producer-response-log.ndjson
+  stats-csv-path: runtime/producer-stats.csv
   tps: 4000
   ramp-up-seconds: 30
-  duration-seconds: 480
+  duration-seconds: 500

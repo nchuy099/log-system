@@ -14,13 +14,22 @@ import java.util.Map;
 final class Config {
     private final String targetUrl;
     private final String responseLogPath;
+    private final String statsCsvPath;
     private final int tps;
     private final int durationSeconds;
     private final int rampUpSeconds;
 
-    private Config(String targetUrl, String responseLogPath, int tps, int durationSeconds, int rampUpSeconds) {
+    private Config(
+        String targetUrl,
+        String responseLogPath,
+        String statsCsvPath,
+        int tps,
+        int durationSeconds,
+        int rampUpSeconds
+    ) {
         this.targetUrl = targetUrl;
         this.responseLogPath = responseLogPath;
+        this.statsCsvPath = statsCsvPath;
         this.tps = tps;
         this.durationSeconds = durationSeconds;
         this.rampUpSeconds = rampUpSeconds;
@@ -31,6 +40,7 @@ final class Config {
 
         String targetUrl = requireString(values, "producer.target-url");
         String responseLogPath = requireString(values, "producer.response-log-path");
+        String statsCsvPath = optionalString(values, "producer.stats-csv-path");
         int tps = parsePositiveInt("producer.tps", requireString(values, "producer.tps"));
         int durationSeconds = parsePositiveInt(
             "producer.duration-seconds",
@@ -48,7 +58,7 @@ final class Config {
             throw new IllegalArgumentException("producer.response-log-path must not be empty");
         }
 
-        return new Config(targetUrl, responseLogPath, tps, durationSeconds, rampUpSeconds);
+        return new Config(targetUrl, responseLogPath, statsCsvPath, tps, durationSeconds, rampUpSeconds);
     }
 
     static boolean isHelp(String[] args) {
@@ -136,6 +146,14 @@ final class Config {
         return parsed;
     }
 
+    private static String optionalString(Map<String, String> values, String key) {
+        String value = values.get(key);
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        return value;
+    }
+
     private static int parseNonNegativeInt(String field, String rawValue) {
         final int parsed;
         try {
@@ -196,6 +214,10 @@ final class Config {
 
     String responseLogPath() {
         return responseLogPath;
+    }
+
+    String statsCsvPath() {
+        return statsCsvPath;
     }
 
     int tps() {

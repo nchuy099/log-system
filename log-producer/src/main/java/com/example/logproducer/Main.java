@@ -6,6 +6,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -47,9 +48,11 @@ public final class Main {
             .build();
         Metrics metrics = new Metrics();
         try (ResponseFileLogger responseLogger = createResponseLogger(config)) {
-            run(config, client, metrics, responseLogger);
+            try (StatsCsvWriter statsCsvWriter = createStatsCsvWriter(config)) {
+                run(config, client, metrics, responseLogger, statsCsvWriter);
+            }
         } catch (IOException exception) {
-            throw new IllegalArgumentException("cannot open response log file: " + exception.getMessage(), exception);
+            throw new IllegalArgumentException("cannot open log file: " + exception.getMessage(), exception);
         }
     }
 
@@ -57,14 +60,15 @@ public final class Main {
         Config config,
         HttpClient client,
         Metrics metrics,
-        ResponseFileLogger responseLogger
+        ResponseFileLogger responseLogger,
+        StatsCsvWriter statsCsvWriter
     ) throws InterruptedException {
         ScheduledExecutorService statsExecutor = Executors.newSingleThreadScheduledExecutor();
         long sampleSeconds = Metrics.TPS_SAMPLE_INTERVAL.toSeconds();
         statsExecutor.scheduleAtFixedRate(
             () -> {
                 metrics.updateTps();
-                System.out.println(metrics.snapshot());
+                logStats(metrics.snapshot(), "interval", statsCsvWriter);
             },
             sampleSeconds,
             sampleSeconds,
@@ -85,6 +89,7 @@ public final class Main {
         );
         statsExecutor.shutdownNow();
         metrics.updateTps();
+        logStats(metrics.snapshot(), "final", statsCsvWriter);
         System.out.println("[PRODUCER] completed " + metrics.snapshot().toString().substring("[PRODUCER] ".length()));
     }
 
@@ -92,6 +97,22 @@ public final class Main {
         ResponseFileLogger responseLogger = new ResponseFileLogger(config.responseLogPath());
         System.out.println("[PRODUCER] response log file: " + config.responseLogPath());
         return responseLogger;
+    }
+
+    private static StatsCsvWriter createStatsCsvWriter(Config config) throws IOException {
+        if (config.statsCsvPath() == null) {
+            return null;
+        }
+        StatsCsvWriter statsCsvWriter = new StatsCsvWriter(config.statsCsvPath());
+        System.out.println("[PRODUCER] stats csv file: " + config.statsCsvPath());
+        return statsCsvWriter;
+    }
+
+    private static void logStats(Metrics.Snapshot snapshot, String sampleType, StatsCsvWriter statsCsvWriter) {
+        System.out.println(snapshot);
+        if (statsCsvWriter != null) {
+            statsCsvWriter.writeSnapshot(Instant.now(), sampleType, snapshot);
+        }
     }
 
     private static void runLoop(

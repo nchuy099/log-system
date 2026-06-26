@@ -19,6 +19,7 @@ class IngestPropertiesTest {
         source.put("ingest.retry-max-retries", "3");
         source.put("ingest.retry-base-delay-ms", "1000");
         source.put("ingest.shutdown-drain-timeout-seconds", "30");
+        source.put("ingest.stats-csv-path", "runtime/ingest-stats.csv");
 
         IngestProperties properties = new Binder(source)
             .bind("ingest", IngestProperties.class)
@@ -29,5 +30,6 @@ class IngestPropertiesTest {
         assertThat(properties.getWorkerCount()).isEqualTo(3);
         assertThat(properties.getBatchSize()).isEqualTo(1000);
         assertThat(properties.getFlushIntervalMs()).isEqualTo(1000);
+        assertThat(properties.getStatsCsvPath()).isEqualTo("runtime/ingest-stats.csv");
     }
 }
